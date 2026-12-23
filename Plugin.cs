@@ -2,6 +2,7 @@ using System.Reflection;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Unity.IL2CPP;
+using EFT;
 using SPTushonka.Reflection.Patching;
 
 namespace Liquidwarp.DontCollectMyGarbage;
@@ -11,11 +12,20 @@ namespace Liquidwarp.DontCollectMyGarbage;
 public sealed class Plugin : BasePlugin
 {
     internal static ConfigEntry<bool> DisableUnityGC = null!;
+    internal static ConfigEntry<bool> DisableCoreClrGC = null!;
+    internal static ConfigEntry<int> CoreClrBudgetMiB = null!;
 
     public override void Load()
     {
         DisableUnityGC = Config.Bind("General", "Disable Unity GC during raids", true,
             "Applies at the start of the next raid.");
+        DisableCoreClrGC = Config.Bind("General", "Disable CoreCLR GC during raids", false,
+            "CoreCLR reserves memory up front at raid start to prevent .NET garbage collection until the budget runs out " +
+            "or the raid ends. If allocation fails, GC resumes.");
+        CoreClrBudgetMiB = Config.Bind("General", "CoreCLR GC budget (MiB)", 8192, new ConfigDescription(
+            "Memory to pre-allocate for .NET client mods next raid. 8192 MiB = 8 GiB. " +
+            "Only used when CoreCLR GC suppression is enabled.",
+            new AcceptableValueRange<int>(256, 16384)));
         new PatchManager(this, autoPatch: true).EnablePatches();
     }
 }
@@ -28,10 +38,26 @@ internal sealed class RaidGcThresholdPatch : ModulePatch
     [PatchPrefix]
     private static void Prefix(out int? __state)
     {
+        // An interrupted raid may have skipped both disposal and unloading.
+        CoreClrRegion.End();
         var settings = InGameMemoryManagement.Settings;
         __state = OverrideThreshold(ref settings, Plugin.DisableUnityGC.Value);
         if (__state.HasValue)
             InGameMemoryManagement.Settings = settings;
+    }
+
+    [PatchPostfix]
+    private static void Postfix()
+    {
+        if (!Plugin.DisableCoreClrGC.Value) return;
+
+        // EFT clears this event when disposing the world. Register cleanup before reserving memory.
+        GameWorld.OnDispose += CoreClrRegion.End;
+        var budget = Plugin.CoreClrBudgetMiB.Value;
+        if (CoreClrRegion.TryStart(budget))
+            Logger.LogInfo($"DontCollectMyGarbage started a CoreCLR no-GC region with a {budget} MiB budget.");
+        else
+            Logger.LogWarning($"DontCollectMyGarbage could not start a {budget} MiB CoreCLR no-GC region. Continuing without it.");
     }
 
     // EFT has already chosen the GC mode. Don't leave a zero threshold behind for the next raid.
@@ -58,4 +84,14 @@ internal sealed class RaidGcThresholdPatch : ModulePatch
         settings.GigabytesRequiredToDisableGCDuringRaid = original;
         return true;
     }
+}
+
+// LeaveRaidMemoryMode is inlined. Clean up before unloading can fail or skip GameWorld.OnDispose.
+internal sealed class RaidGcUnloadPatch : ModulePatch
+{
+    protected override MethodBase GetTargetMethod() =>
+        typeof(TarkovApplication).GetMethod(nameof(TarkovApplication.TryUnloadGame), System.Type.EmptyTypes)!;
+
+    [PatchPrefix]
+    internal static void Prefix() => CoreClrRegion.End();
 }

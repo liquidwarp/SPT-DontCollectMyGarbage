@@ -13,6 +13,8 @@
         <Reference Include="$(SPTPath)\BepInEx\core\BepInEx.Unity.IL2CPP.dll" Private="false" />
         <Reference Include="$(SPTPath)\BepInEx\core\Il2CppInterop.Runtime.dll" Private="false" />
         <Reference Include="$(SPTPath)\BepInEx\interop\Il2Cppmscorlib.dll" Private="false" />
+        <Reference Include="$(SPTPath)\BepInEx\interop\Assembly-CSharp.dll" Private="false" />
+        <Reference Include="$(SPTPath)\BepInEx\interop\UnityEngine.CoreModule.dll" Private="false" />
         <Reference Include="$(SPTPath)\BepInEx\interop\Utils.dll" Private="false" />
         <Reference Include="$(SPTPath)\BepInEx\plugins\sptushonka\SPTushonka.Reflection.dll" Private="false" />
         <InternalsVisibleTo Include="$(AssemblyName).Tests" />

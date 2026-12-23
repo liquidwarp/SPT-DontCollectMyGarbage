@@ -39,6 +39,10 @@ public sealed class ClientCompatibilityTests
         Assert.That(saved.IsOut, Is.True);
         Assert.That(saved.ParameterType, Is.EqualTo(typeof(int?).MakeByRefType()));
 
+        var postfix = type.GetMethods(hooks).Single(m => m.IsDefined(typeof(PatchPostfixAttribute)));
+        Assert.That(postfix.ReturnType, Is.EqualTo(typeof(void)));
+        Assert.That(postfix.GetParameters(), Is.Empty);
+
         var finalizer = type.GetMethods(hooks).Single(m => m.IsDefined(typeof(PatchFinalizerAttribute)));
         var restored = finalizer.GetParameters().Single();
         Assert.That(restored.Name, Is.EqualTo("__state"));
@@ -48,17 +52,35 @@ public sealed class ClientCompatibilityTests
     [Test]
     public void PatchTargetsRaidEntry()
     {
-        var patch = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(RaidGcThresholdPatch));
-        var lookup = typeof(RaidGcThresholdPatch).GetMethod("GetTargetMethod", BindingFlags.NonPublic | BindingFlags.Instance)!;
-        var target = (MethodInfo)lookup.Invoke(patch, null)!;
+        var target = ResolveTarget<RaidGcThresholdPatch>();
         Assert.That(target.DeclaringType, Is.EqualTo(typeof(InGameMemoryManagement)));
         Assert.That(target.Name, Is.EqualTo("EnterRaidMemoryMode"));
         Assert.That(target.IsStatic, Is.True);
-        Assert.That(target.ReturnType, Is.EqualTo(typeof(void)));
         Assert.That(target.GetParameters().Select(p => p.ParameterType), Is.EqualTo(new[] { typeof(bool) }));
+    }
+
+    [Test]
+    public void CleanupRunsBeforeGameUnload()
+    {
+        var target = ResolveTarget<RaidGcUnloadPatch>();
+        Assert.That(target.DeclaringType, Is.EqualTo(typeof(EFT.TarkovApplication)));
+        Assert.That(target.Name, Is.EqualTo("TryUnloadGame"));
+        Assert.That(target.IsStatic, Is.False);
+        Assert.That(target.GetParameters(), Is.Empty);
+        var prefix = typeof(RaidGcUnloadPatch).GetMethod(nameof(RaidGcUnloadPatch.Prefix), BindingFlags.Static | BindingFlags.NonPublic)!;
+        Assert.That(prefix.IsDefined(typeof(PatchPrefixAttribute)), Is.True);
+    }
+
+    private static MethodInfo ResolveTarget<T>() where T : ModulePatch
+    {
+        var patch = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(T));
+        var lookup = typeof(T).GetMethod("GetTargetMethod", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var target = (MethodInfo)lookup.Invoke(patch, null)!;
+        Assert.That(target.ReturnType, Is.EqualTo(typeof(void)));
         Assert.That(Il2CppInteropUtils.GetIl2CppMethodInfoPointerFieldForGeneratedMethod(target), Is.Not.Null);
         Assert.That(target.IsDefined(typeof(InlinedIntoAttribute)), Is.False, "Check for raid callers that bypass the hook.");
         Assert.That(target.GetCustomAttribute<CallerCountAttribute>()?.Count, Is.GreaterThan(0));
+        return target;
     }
 
     [TestCase(int.MaxValue, false, false, false, true)]

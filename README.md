@@ -4,7 +4,7 @@ Please read the rest of the description before installing.
 
 ## What
 
-Client mod that lets you disable Unity's garbage collection (GC) during raids.
+Client mod that lets you disable Unity's garbage collection (GC) during raids and temporarily pause .NET's GC for client mods.
 
 ## Why
 
@@ -16,11 +16,13 @@ _But_, if you have enough RAM to make it through the whole raid, you might be ab
 
 ## How
 
-You can toggle GC disablement in the F12 menu. **Changes take effect at the start of your next raid.**
+Open **F12 → DontCollectMyGarbage → General**. The two options are independent. **Changes take effect at the start of your next raid.**
 
-When checked, the mod sets the RAM threshold to 0 GB just long enough for EFT to disable Unity's GC at raid start. EFT turns GC back on after the raid.
+**Disable Unity GC during raids** is on by default. The mod sets the RAM threshold to 0 GB just long enough for EFT to disable Unity's GC at raid start. EFT turns GC back on after the raid.
 
-With SPT 5.0's switch to IL2CPP, client mods run in a separate .NET runtime. Its garbage collector remains active throughout the raid.
+**Disable CoreCLR GC during raids** is off by default. In SPT 5.0, client mods run in a separate .NET runtime called CoreCLR. If you check this option, CoreCLR pre-allocates memory at raid start and pauses its GC until the budget runs out or the raid ends. If it can't reserve the memory, GC stays on.
+
+**CoreCLR GC budget (MiB)** defaults to 8192 MiB (8 GiB). The mod sets aside 1/16 of that budget for large objects (512 MiB by default). Running out of either portion or forcing a collection can bring GC back early. Once GC resumes, it stays on for the rest of the raid.
 
 ## Why NOT
 
