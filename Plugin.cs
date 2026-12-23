@@ -20,11 +20,10 @@ public sealed class Plugin : BasePlugin
         DisableUnityGC = Config.Bind("General", "Disable Unity GC during raids", true,
             "Applies at the start of the next raid.");
         DisableCoreClrGC = Config.Bind("General", "Disable CoreCLR GC during raids", false,
-            "CoreCLR reserves memory up front at raid start to prevent .NET garbage collection until the budget runs out " +
-            "or the raid ends. If allocation fails, GC resumes.");
+            "CoreCLR tries to commit enough memory to pause .NET garbage collection until the budget " +
+            "runs out or the raid ends. If it can't, GC stays on.");
         CoreClrBudgetMiB = Config.Bind("General", "CoreCLR GC budget (MiB)", 8192, new ConfigDescription(
-            "Memory to pre-allocate for .NET client mods next raid. 8192 MiB = 8 GiB. " +
-            "Only used when CoreCLR GC suppression is enabled.",
+            "Allocation budget for .NET client mods while CoreCLR GC is paused.",
             new AcceptableValueRange<int>(256, 16384)));
         new PatchManager(this, autoPatch: true).EnablePatches();
     }

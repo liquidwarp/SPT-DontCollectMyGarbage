@@ -20,7 +20,9 @@ Open **F12 → DontCollectMyGarbage → General**. The two options are independe
 
 **Disable Unity GC during raids** is on by default. The mod sets the RAM threshold to 0 GB just long enough for EFT to disable Unity's GC at raid start. EFT turns GC back on after the raid.
 
-**Disable CoreCLR GC during raids** is off by default. In SPT 5.0, client mods run in a separate .NET runtime called CoreCLR. If you check this option, CoreCLR pre-allocates memory at raid start and pauses its GC until the budget runs out or the raid ends. If it can't reserve the memory, GC stays on.
+**Disable CoreCLR GC during raids** is off by default. In SPT 5.0, client mods run in a separate .NET runtime called CoreCLR. If you enable this option, CoreCLR tries to commit memory up front at raid start. If it succeeds, it pauses its GC until the budget runs out or the raid ends. Otherwise, GC stays on.
+
+Committed memory counts against the Windows commit limit immediately. Physical RAM usage can grow gradually as client mods allocate objects.
 
 **CoreCLR GC budget (MiB)** defaults to 8192 MiB (8 GiB). The mod sets aside 1/16 of that budget for large objects (512 MiB by default). Running out of either portion or forcing a collection can bring GC back early. Once GC resumes, it stays on for the rest of the raid.
 
