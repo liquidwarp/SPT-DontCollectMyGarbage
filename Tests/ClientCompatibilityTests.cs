@@ -23,7 +23,7 @@ public sealed class ClientCompatibilityTests
     }
 
     [Test]
-    public void PatchManagerCanDiscoverRaidPrefix()
+    public void PatchManagerCanDiscoverPairedRaidHooks()
     {
         var type = typeof(RaidGcThresholdPatch);
         Assert.That(type.IsSubclassOf(typeof(ModulePatch)), Is.True);
@@ -34,7 +34,15 @@ public sealed class ClientCompatibilityTests
         const BindingFlags hooks = BindingFlags.DeclaredOnly | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
         var prefix = type.GetMethods(hooks).Single(m => m.IsDefined(typeof(PatchPrefixAttribute)));
         Assert.That(prefix.ReturnType, Is.EqualTo(typeof(void)), "EFT must still run the original raid entry.");
-        Assert.That(prefix.GetParameters(), Is.Empty);
+        var saved = prefix.GetParameters().Single();
+        Assert.That(saved.Name, Is.EqualTo("__state"));
+        Assert.That(saved.IsOut, Is.True);
+        Assert.That(saved.ParameterType, Is.EqualTo(typeof(int?).MakeByRefType()));
+
+        var finalizer = type.GetMethods(hooks).Single(m => m.IsDefined(typeof(PatchFinalizerAttribute)));
+        var restored = finalizer.GetParameters().Single();
+        Assert.That(restored.Name, Is.EqualTo("__state"));
+        Assert.That(restored.ParameterType, Is.EqualTo(typeof(int?)));
     }
 
     [Test]
@@ -57,7 +65,7 @@ public sealed class ClientCompatibilityTests
     [TestCase(25, true, false, true, false)]
     [TestCase(48, false, true, true, false)]
     [TestCase(0, true, true, false, true)]
-    public void RemovesAnyRamRequirementAndPreservesOtherSettings(int original,
+    public void RestoresRamRequirementBetweenRaids(int original,
         bool preallocate, bool overrideCleaner, bool cleaner, bool aggressive)
     {
         var settings = new InGameMemoryManagement.MemoryManagementSettings
@@ -69,17 +77,36 @@ public sealed class ClientCompatibilityTests
             RamCleanerEnabled = cleaner,
             AggressiveGC = aggressive
         };
-        for (var raid = 1; raid <= 2; raid++)
+        foreach (var disable in new[] { false, true, false })
         {
-            RaidGcThresholdPatch.RemoveRamRequirement(ref settings);
+            var saved = RaidGcThresholdPatch.OverrideThreshold(ref settings, disable);
+            Assert.That(saved.HasValue, Is.EqualTo(disable && original != 0));
+            Assert.That(settings.GigabytesRequiredToDisableGCDuringRaid, Is.EqualTo(disable ? 0 : original));
+            if (saved.HasValue)
+            {
+                Assert.That(saved.Value, Is.EqualTo(original));
+                Assert.That(RaidGcThresholdPatch.RestoreThreshold(ref settings, saved.Value), Is.True);
+            }
+
             // Comparing the interop struct itself would initialize the native game in the test host.
-            Assert.That(settings.GigabytesRequiredToDisableGCDuringRaid, Is.Zero);
+            Assert.That(settings.GigabytesRequiredToDisableGCDuringRaid, Is.EqualTo(original));
             Assert.That(settings.HeapPreAllocationEnabled, Is.EqualTo(preallocate));
             Assert.That(settings.HeapPreAllocationMB, Is.EqualTo(256));
             Assert.That(settings.OverrideRamCleanerSettings, Is.EqualTo(overrideCleaner));
             Assert.That(settings.RamCleanerEnabled, Is.EqualTo(cleaner));
             Assert.That(settings.AggressiveGC, Is.EqualTo(aggressive));
         }
+    }
+
+    [Test]
+    public void RestorationLeavesAReplacementThresholdAlone()
+    {
+        var settings = new InGameMemoryManagement.MemoryManagementSettings
+        {
+            GigabytesRequiredToDisableGCDuringRaid = 32
+        };
+        Assert.That(RaidGcThresholdPatch.RestoreThreshold(ref settings, int.MaxValue), Is.False);
+        Assert.That(settings.GigabytesRequiredToDisableGCDuringRaid, Is.EqualTo(32));
     }
 
     [Test]

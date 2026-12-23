@@ -4,7 +4,7 @@ Please read the rest of the description before installing.
 
 ## What
 
-Client mod that disables Unity's garbage collection (GC) during raids, unconditionally.
+Client mod that lets you disable Unity's garbage collection (GC) during raids.
 
 ## Why
 
@@ -16,7 +16,9 @@ _But_, if you have enough RAM to make it through the whole raid, you might be ab
 
 ## How
 
-Before each raid, the mod lowers the RAM threshold to 0 GB on your client. EFT then disables Unity's GC for the raid and re-enables it afterwards.
+You can toggle GC disablement in the F12 menu. **Changes take effect at the start of your next raid.**
+
+When checked, the mod sets the RAM threshold to 0 GB just long enough for EFT to disable Unity's GC at raid start. EFT turns GC back on after the raid.
 
 With SPT 5.0's switch to IL2CPP, client mods run in a separate .NET runtime. Its garbage collector remains active throughout the raid.
 
