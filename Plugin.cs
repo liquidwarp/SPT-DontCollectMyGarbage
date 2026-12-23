@@ -46,20 +46,6 @@ internal sealed class RaidGcThresholdPatch : ModulePatch
             InGameMemoryManagement.Settings = settings;
     }
 
-    [PatchPostfix]
-    private static void Postfix()
-    {
-        if (!Plugin.DisableCoreClrGC.Value) return;
-
-        // EFT clears this event when disposing the world. Register cleanup before reserving memory.
-        GameWorld.OnDispose += CoreClrRegion.End;
-        var budget = Plugin.CoreClrBudgetMiB.Value;
-        if (CoreClrRegion.TryStart(budget))
-            Logger.LogInfo($"DontCollectMyGarbage started a CoreCLR no-GC region with a {budget} MiB budget.");
-        else
-            Logger.LogWarning($"DontCollectMyGarbage could not start a {budget} MiB CoreCLR no-GC region. Continuing without it.");
-    }
-
     // EFT has already chosen the GC mode. Don't leave a zero threshold behind for the next raid.
     [PatchFinalizer]
     private static void Finalizer(int? __state)
@@ -83,6 +69,28 @@ internal sealed class RaidGcThresholdPatch : ModulePatch
         if (settings.GigabytesRequiredToDisableGCDuringRaid != 0) return false;
         settings.GigabytesRequiredToDisableGCDuringRaid = original;
         return true;
+    }
+}
+
+// Il2CppInterop forces a CoreCLR collection during asset cleanup after EnterRaidMemoryMode.
+// Wait until the game starts so that cleanup cannot end the region before deployment.
+internal sealed class RaidCoreClrStartPatch : ModulePatch
+{
+    protected override MethodBase GetTargetMethod() =>
+        typeof(GameWorld).GetMethod(nameof(GameWorld.OnGameStarted), System.Type.EmptyTypes)!;
+
+    [PatchPostfix]
+    private static void Postfix()
+    {
+        if (!Plugin.DisableCoreClrGC.Value) return;
+
+        // EFT clears this event when disposing the world. Register cleanup before reserving memory.
+        GameWorld.OnDispose += CoreClrRegion.End;
+        var budget = Plugin.CoreClrBudgetMiB.Value;
+        if (CoreClrRegion.TryStart(budget))
+            Logger.LogInfo($"DontCollectMyGarbage started a CoreCLR no-GC region with a {budget} MiB budget.");
+        else
+            Logger.LogWarning($"DontCollectMyGarbage could not start a {budget} MiB CoreCLR no-GC region. Continuing without it.");
     }
 }
 

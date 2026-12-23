@@ -39,9 +39,8 @@ public sealed class ClientCompatibilityTests
         Assert.That(saved.IsOut, Is.True);
         Assert.That(saved.ParameterType, Is.EqualTo(typeof(int?).MakeByRefType()));
 
-        var postfix = type.GetMethods(hooks).Single(m => m.IsDefined(typeof(PatchPostfixAttribute)));
-        Assert.That(postfix.ReturnType, Is.EqualTo(typeof(void)));
-        Assert.That(postfix.GetParameters(), Is.Empty);
+        Assert.That(type.GetMethods(hooks).Any(m => m.IsDefined(typeof(PatchPostfixAttribute))), Is.False,
+            "Starting CoreCLR suppression at raid memory entry lets asset cleanup interrupt it.");
 
         var finalizer = type.GetMethods(hooks).Single(m => m.IsDefined(typeof(PatchFinalizerAttribute)));
         var restored = finalizer.GetParameters().Single();
@@ -56,7 +55,29 @@ public sealed class ClientCompatibilityTests
         Assert.That(target.DeclaringType, Is.EqualTo(typeof(InGameMemoryManagement)));
         Assert.That(target.Name, Is.EqualTo("EnterRaidMemoryMode"));
         Assert.That(target.IsStatic, Is.True);
+        Assert.That(target.GetCustomAttribute<CallerCountAttribute>()?.Count, Is.GreaterThan(0));
         Assert.That(target.GetParameters().Select(p => p.ParameterType), Is.EqualTo(new[] { typeof(bool) }));
+    }
+
+    [Test]
+    public void CoreClrReservationRunsAfterGameWorldStarts()
+    {
+        var target = ResolveTarget<RaidCoreClrStartPatch>();
+        Assert.That(target.DeclaringType, Is.EqualTo(typeof(EFT.GameWorld)));
+        Assert.That(target.Name, Is.EqualTo("OnGameStarted"));
+        Assert.That(target.IsStatic, Is.False);
+        // IL2CPP reports zero direct callers for this virtual hook. HitchScope confirms it runs at deployment.
+        Assert.That(target.IsVirtual, Is.True);
+        Assert.That(target.GetParameters(), Is.Empty);
+
+        var type = typeof(RaidCoreClrStartPatch);
+        Assert.That(type.GetConstructor(Type.EmptyTypes), Is.Not.Null);
+        Assert.That(type.IsDefined(typeof(IgnoreAutoPatchAttribute)), Is.False);
+        Assert.That(type.IsDefined(typeof(DebugPatchAttribute)), Is.False);
+        var postfix = type.GetMethods(BindingFlags.DeclaredOnly | BindingFlags.Static | BindingFlags.NonPublic)
+            .Single(m => m.IsDefined(typeof(PatchPostfixAttribute)));
+        Assert.That(postfix.ReturnType, Is.EqualTo(typeof(void)));
+        Assert.That(postfix.GetParameters(), Is.Empty);
     }
 
     [Test]
@@ -66,6 +87,7 @@ public sealed class ClientCompatibilityTests
         Assert.That(target.DeclaringType, Is.EqualTo(typeof(EFT.TarkovApplication)));
         Assert.That(target.Name, Is.EqualTo("TryUnloadGame"));
         Assert.That(target.IsStatic, Is.False);
+        Assert.That(target.GetCustomAttribute<CallerCountAttribute>()?.Count, Is.GreaterThan(0));
         Assert.That(target.GetParameters(), Is.Empty);
         var prefix = typeof(RaidGcUnloadPatch).GetMethod(nameof(RaidGcUnloadPatch.Prefix), BindingFlags.Static | BindingFlags.NonPublic)!;
         Assert.That(prefix.IsDefined(typeof(PatchPrefixAttribute)), Is.True);
@@ -79,7 +101,6 @@ public sealed class ClientCompatibilityTests
         Assert.That(target.ReturnType, Is.EqualTo(typeof(void)));
         Assert.That(Il2CppInteropUtils.GetIl2CppMethodInfoPointerFieldForGeneratedMethod(target), Is.Not.Null);
         Assert.That(target.IsDefined(typeof(InlinedIntoAttribute)), Is.False, "Check for raid callers that bypass the hook.");
-        Assert.That(target.GetCustomAttribute<CallerCountAttribute>()?.Count, Is.GreaterThan(0));
         return target;
     }
 
