@@ -11,6 +11,11 @@
         <PackageReference Include="SPTushonka.Analyzers.IL2CPP" Version="1.3.5.1-48982.7" PrivateAssets="all" />
         <Reference Include="$(SPTPath)\BepInEx\core\BepInEx.Core.dll" Private="false" />
         <Reference Include="$(SPTPath)\BepInEx\core\BepInEx.Unity.IL2CPP.dll" Private="false" />
+        <Reference Include="$(SPTPath)\BepInEx\core\Il2CppInterop.Runtime.dll" Private="false" />
+        <Reference Include="$(SPTPath)\BepInEx\interop\Il2Cppmscorlib.dll" Private="false" />
+        <Reference Include="$(SPTPath)\BepInEx\interop\Utils.dll" Private="false" />
+        <Reference Include="$(SPTPath)\BepInEx\plugins\sptushonka\SPTushonka.Reflection.dll" Private="false" />
+        <InternalsVisibleTo Include="$(AssemblyName).Tests" />
     </ItemGroup>
 
     <Target Name="RequireSPTPath" BeforeTargets="ResolveAssemblyReferences">
