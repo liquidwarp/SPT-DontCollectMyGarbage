@@ -1,15 +1,16 @@
 <Project>
     <PropertyGroup>
-        <_SPTLocalProps>$([MSBuild]::GetPathOfFileAbove('SPT.4.1.local.props'))</_SPTLocalProps>
+        <_SPTLocalProps>$([MSBuild]::GetPathOfFileAbove('SPT.5.0.local.props'))</_SPTLocalProps>
     </PropertyGroup>
     <Import Project="$(_SPTLocalProps)" Condition="'$(SPTPath)' == '' and '$(_SPTLocalProps)' != ''" />
 
     <PropertyGroup>
+        <Nullable>enable</Nullable>
         <Authors>Liquidwarp</Authors>
         <ModName>DontCollectMyGarbage</ModName>
         <ModGuidPrefix>net.liquidwarp</ModGuidPrefix>
         <Version>2.0.0</Version>
-        <ClientSPTVersion>4.1.6</ClientSPTVersion>
+        <ClientSPTVersion>~5.0</ClientSPTVersion>
         <Product>$(ModName)</Product>
         <RootNamespace>$(Authors).$(MSBuildProjectName)</RootNamespace>
         <AssemblyName>$(Authors)-$(MSBuildProjectName)</AssemblyName>

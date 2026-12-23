@@ -1,31 +1,13 @@
-using System.Linq;
 using BepInEx;
-using BepInEx.Logging;
-using SPT.Custom.Patches;
-using SPT.Reflection.Patching;
+using BepInEx.Unity.IL2CPP;
 
 namespace Liquidwarp.DontCollectMyGarbage;
 
 [BepInPlugin(MyModInfo.MOD_GUID, MyModInfo.MOD_NAME, MyModInfo.MOD_VERSION)]
-[BepInDependency("com.SPT.custom", MyModInfo.CLIENT_SPT_VERSION)]
-public class Plugin : BaseUnityPlugin
+[BepInDependency("com.sptushonka.custom", MyModInfo.CLIENT_SPT_VERSION)]
+public class Plugin : BasePlugin
 {
-    public static ManualLogSource LogSource;
-
-    private void Awake()
+    public override void Load()
     {
-        LogSource = Logger;
-
-        if (ModPatchCache.GetActivePatches()
-                .FirstOrDefault(p => p.GetType() == typeof(MemoryCollectionPatch))
-            is MemoryCollectionPatch patch)
-        {
-            patch.Disable();
-            LogSource.LogInfo($"Disabled {typeof(MemoryCollectionPatch).FullName}");
-        }
-        else
-        {
-            LogSource.LogWarning($"{typeof(MemoryCollectionPatch).FullName} is not active, nothing to disable");
-        }
     }
 }
