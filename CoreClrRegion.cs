@@ -5,6 +5,8 @@ namespace Liquidwarp.DontCollectMyGarbage;
 
 internal static class CoreClrRegion
 {
+    internal enum Outcome { None, Completed, Interrupted }
+
     private static int? _startCount;
 
     internal static bool TryStart(int budgetMiB)
@@ -23,24 +25,31 @@ internal static class CoreClrRegion
             return false;
         }
 
-        _startCount = GC.CollectionCount(0);
+        // Starting a region can itself advance the count. Verify the mode after
+        // taking our baseline in case another thread already forced a collection.
+        int count = GC.CollectionCount(0);
+        if (GCSettings.LatencyMode != GCLatencyMode.NoGCRegion) return false;
+        _startCount = count;
         return true;
     }
 
-    internal static void End()
+    internal static Outcome End()
     {
-        if (_startCount is not int count) return;
+        if (_startCount is not int count) return Outcome.None;
         _startCount = null;
 
         // A collection ended our region. Another mod may already have opened its own.
-        if (GC.CollectionCount(0) != count || GCSettings.LatencyMode != GCLatencyMode.NoGCRegion) return;
+        if (GCSettings.LatencyMode != GCLatencyMode.NoGCRegion || GC.CollectionCount(0) != count)
+            return Outcome.Interrupted;
         try
         {
             GC.EndNoGCRegion();
+            return Outcome.Completed;
         }
         catch (InvalidOperationException)
         {
             // A worker can exhaust the budget between the check and the call.
+            return Outcome.Interrupted;
         }
     }
 }

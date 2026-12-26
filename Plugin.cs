@@ -38,7 +38,7 @@ internal sealed class RaidGcThresholdPatch : ModulePatch
     private static void Prefix(out int? __state)
     {
         // An interrupted raid may have skipped both disposal and unloading.
-        CoreClrRegion.End();
+        RaidCoreClrStartPatch.EndRegion();
         var settings = InGameMemoryManagement.Settings;
         __state = OverrideThreshold(ref settings, Plugin.DisableUnityGC.Value);
         if (__state.HasValue)
@@ -84,12 +84,25 @@ internal sealed class RaidCoreClrStartPatch : ModulePatch
         if (!Plugin.DisableCoreClrGC.Value) return;
 
         // EFT clears this event when disposing the world. Register cleanup before reserving memory.
-        GameWorld.OnDispose += CoreClrRegion.End;
+        GameWorld.OnDispose += EndRegion;
         var budget = Plugin.CoreClrBudgetMiB.Value;
         if (CoreClrRegion.TryStart(budget))
-            Logger.LogInfo($"DontCollectMyGarbage started a CoreCLR no-GC region with a {budget} MiB budget.");
+            Logger.LogInfo($"DontCollectMyGarbage started a CoreCLR no-GC region at deployment with a {budget} MiB budget.");
         else
-            Logger.LogWarning($"DontCollectMyGarbage could not start a {budget} MiB CoreCLR no-GC region. Continuing without it.");
+            Logger.LogWarning($"DontCollectMyGarbage could not start a {budget} MiB CoreCLR no-GC region at deployment.");
+    }
+
+    internal static void EndRegion()
+    {
+        switch (CoreClrRegion.End())
+        {
+            case CoreClrRegion.Outcome.Completed:
+                Logger?.LogInfo("DontCollectMyGarbage ended its CoreCLR no-GC region at raid cleanup.");
+                break;
+            case CoreClrRegion.Outcome.Interrupted:
+                Logger?.LogWarning("DontCollectMyGarbage's CoreCLR no-GC region ended before raid cleanup. A forced collection or an exhausted budget can cause this.");
+                break;
+        }
     }
 }
 
@@ -100,5 +113,5 @@ internal sealed class RaidGcUnloadPatch : ModulePatch
         typeof(TarkovApplication).GetMethod(nameof(TarkovApplication.TryUnloadGame), System.Type.EmptyTypes)!;
 
     [PatchPrefix]
-    internal static void Prefix() => CoreClrRegion.End();
+    internal static void Prefix() => RaidCoreClrStartPatch.EndRegion();
 }

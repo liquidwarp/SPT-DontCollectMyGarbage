@@ -22,7 +22,8 @@ public sealed class CoreClrRegionTests
             Assert.That(CoreClrRegion.TryStart(BudgetMiB), Is.True);
             Assert.That(Active, Is.True);
             Assert.That(CoreClrRegion.TryStart(BudgetMiB), Is.False);
-            CoreClrRegion.End();
+            Assert.That(CoreClrRegion.End(), Is.EqualTo(CoreClrRegion.Outcome.Completed));
+            Assert.That(CoreClrRegion.End(), Is.EqualTo(CoreClrRegion.Outcome.None));
             Assert.That(GCSettings.LatencyMode, Is.EqualTo(mode));
         }
     }
@@ -34,7 +35,7 @@ public sealed class CoreClrRegionTests
         Assert.That(CoreClrRegion.TryStart(BudgetMiB), Is.True);
         RaidGcUnloadPatch.Prefix();
         Assert.That(GCSettings.LatencyMode, Is.EqualTo(mode));
-        CoreClrRegion.End(); // A late disposal is harmless.
+        Assert.That(CoreClrRegion.End(), Is.EqualTo(CoreClrRegion.Outcome.None));
         Assert.That(CoreClrRegion.TryStart(BudgetMiB), Is.True);
     }
 
@@ -45,7 +46,17 @@ public sealed class CoreClrRegionTests
         GC.Collect();
         Assert.That(Active, Is.False);
         RaidGcUnloadPatch.Prefix();
+        Assert.That(CoreClrRegion.End(), Is.EqualTo(CoreClrRegion.Outcome.None));
         Assert.That(CoreClrRegion.TryStart(BudgetMiB), Is.True);
+    }
+
+    [Test]
+    public void ExternalEndWithoutCollectionIsReportedOnce()
+    {
+        Assert.That(CoreClrRegion.TryStart(BudgetMiB), Is.True);
+        GC.EndNoGCRegion();
+        Assert.That(CoreClrRegion.End(), Is.EqualTo(CoreClrRegion.Outcome.Interrupted));
+        Assert.That(CoreClrRegion.End(), Is.EqualTo(CoreClrRegion.Outcome.None));
     }
 
     [Test]
@@ -57,7 +68,7 @@ public sealed class CoreClrRegionTests
 
         Assert.That(Active, Is.False);
         Assert.That(CoreClrRegion.TryStart(BudgetMiB), Is.False);
-        CoreClrRegion.End();
+        Assert.That(CoreClrRegion.End(), Is.EqualTo(CoreClrRegion.Outcome.Interrupted));
         Assert.That(CoreClrRegion.TryStart(BudgetMiB), Is.True);
     }
 
@@ -76,8 +87,9 @@ public sealed class CoreClrRegionTests
         try
         {
             Assert.That(CoreClrRegion.TryStart(BudgetMiB), Is.False);
+            var expected = interrupted ? CoreClrRegion.Outcome.Interrupted : CoreClrRegion.Outcome.None;
+            Assert.That(CoreClrRegion.End(), Is.EqualTo(expected));
             RaidGcUnloadPatch.Prefix();
-            CoreClrRegion.End();
             Assert.That(Active, Is.True);
         }
         finally
